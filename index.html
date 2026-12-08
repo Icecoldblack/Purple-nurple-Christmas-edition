@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter Night, Purple Fire</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const FIRE_CHARS = " .,:;*+oO0@#";
+const FIRE_COLORS = ['#000','#2a0033','#3d0052','#52007a','#6a0dad','#7b1fd1','#8f2bff','#a64dff','#b366ff','#c27cff','#d29bff','#e0b8ff','#f0d6ff','#fbefff','#ffffff'];
+const GLOW = ['#2e1a3d','#4a2466','#6b3a94','#9a6cc4'];
+const st = { speed: 1, wind: 1.2, snow: 1, fire: 1, glow: true, moon: true, fps: 25 };
+let W, H, CW, CH, gy, stars, hills, trees, fire, FW = 26, FH = 16, snow, flies, t = 0, paused = false;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = s => s[Math.floor(Math.random() * s.length)];
+
+function build() {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const fs = innerWidth < 600 ? 9 : 14;
+  ctx.font = `${fs}px Menlo, Consolas, monospace`;
+  ctx.textBaseline = 'top';
+  CW = ctx.measureText('M').width; CH = fs * 1.15;
+  W = Math.floor(innerWidth / CW); H = Math.floor(innerHeight / CH);
+  gy = H - 7;
+  stars = Array.from({ length: Math.floor(W * H / 18) }, () =>
+    [Math.floor(rnd(0, W)), Math.floor(rnd(0, Math.max(1, gy - 6))), rnd(0, 6.28), pick(".+*'`")]);
+  const a = rnd(0, 6), b = rnd(0, 6), c = rnd(0, 6);
+  hills = Array.from({ length: W }, (_, x) =>
+    Math.floor(gy - 7 - (Math.sin(x / 13 + a) * 3 + Math.sin(x / 7 + b) * 1.6 + Math.sin(x / 29 + c) * 4)));
+  trees = []; for (let x = 2; x < W - 2; x++) if (Math.random() < 0.18 && Math.abs(x - W / 2) > 14) trees.push(x);
+  fire = Array.from({ length: FH }, () => new Array(FW).fill(0));
+  snow = Array.from({ length: Math.floor(W * H / 40) }, () => flake(true));
+  flies = Array.from({ length: 14 }, () => [rnd(0, W), rnd(gy - 8, H - 2), rnd(0, 6.28)]);
+}
+const flake = any => [rnd(0, W), any ? rnd(0, H) : -1, rnd(0.15, 0.5), pick("..*o'")];
+function put(x, y, s, color, bold) {
+  ctx.fillStyle = color;
+  ctx.font = ctx.font.replace(/^bold /, '');
+  if (bold) ctx.font = 'bold ' + ctx.font;
+  for (let i = 0; i < s.length; i++) if (s[i] !== ' ') ctx.fillText(s[i], (x + i) * CW, y * CH);
+}
+
+function stepFire() {
+  const top = FIRE_CHARS.length - 1 + 3, mid = FW / 2;
+  for (let x = 0; x < FW; x++) {
+    const taper = Math.max(0, 1 - Math.abs(x - mid) / mid);
+    fire[FH - 1][x] = Math.floor(top * st.fire * Math.pow(taper, 0.6) * rnd(0.75, 1));
+  }
+  for (let y = 0; y < FH - 1; y++) for (let x = 0; x < FW; x++) {
+    let shift = pick([-1, 0, 0, 1]);
+    if (Math.random() < Math.abs(st.wind) / 6) shift += Math.sign(st.wind);
+    const nx = Math.min(FW - 1, Math.max(0, x + shift));
+    fire[y][nx] = Math.max(0, fire[y + 1][x] - Math.floor(rnd(0, 3)));
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  for (const [x, y, ph, ch] of stars) { const b = Math.sin(t * 2 + ph); if (b > -0.3) put(x, y, ch, b > 0.5 ? '#eee' : '#666'); }
+  if (st.moon) ["  _.._  ", " /    `\\", "|  .    |", " \\_  _./", "   ``   "].forEach((r, i) => put(W - 16, 2 + i, r, '#ffffd7', true));
+  for (let x = 0; x < W; x++) { const top = hills[x];
+    for (let y = Math.max(0, top); y < gy; y++) {
+      const ch = y === top ? (x > 0 && hills[x - 1] > top ? '/' : '\\') : ((x + y) % 3 ? '#' : '%');
+      put(x, y, ch, '#5f5f87'); } }
+  for (const x of trees) { const base = Math.min(hills[x], gy);
+    ["/\\", "/  \\", "/____\\"].forEach((r, i) => put(x - Math.floor(r.length / 2) + 1, base - 3 + i, r, '#005f5f')); }
+  const cx = Math.floor(W / 2);
+  for (let y = gy; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+    let col = '#4e4e4e';
+    if (st.glow) { const d = Math.hypot((x - cx) / 2.2, y - (H - 3)) + rnd(-0.8, 0.8), r = 14 * st.fire;
+      if (d < r) col = GLOW[Math.min(3, Math.floor((1 - d / r) * 4))]; }
+    put(x, y, "_=-~."[(x * 7 + y * 3) % 5], col);
+  }
+  const fx0 = cx - FW / 2, fy0 = H - 3 - FH, n = FIRE_CHARS.length - 1;
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const v = fire[y][x]; if (v <= 0) continue;
+    const ci = Math.min(n, v), col = Math.min(FIRE_COLORS.length - 1, Math.floor(v * (FIRE_COLORS.length - 1) / (n + 3)));
+    put(fx0 + x, fy0 + y, FIRE_CHARS[ci], FIRE_COLORS[col], col > 9); }
+  put(cx - 9, H - 3, "\\\\\\==(####)==///", '#875f00', true);
+  put(cx - 7, H - 2, "/__\\__/__\\_/", '#875f00');
+  for (const f of snow) put(Math.floor(f[0]), Math.floor(f[1]), f[3], '#fff');
+  for (const [x, y, ph] of flies) if (Math.sin(t * 3 + ph) > 0.2) put(Math.floor(x), Math.floor(y), '*', '#d7ff00', true);
+  const bar = ` WINTER NIGHT | speed ${st.speed.toFixed(2)} | wind ${st.wind.toFixed(1)} | snow ${st.snow.toFixed(1)} | fire ${st.fire.toFixed(1)} | glow ${st.glow ? 'on' : 'off'} | moon ${st.moon ? 'on' : 'off'} | ${st.fps} fps `;
+  ctx.fillStyle = '#8a8a8a'; ctx.fillRect(0, (H - 1) * CH, Math.min(bar.length, W) * CW, CH);
+  put(0, H - 1, bar.slice(0, W), '#000');
+}
+
+function update() {
+  t += st.speed / st.fps;
+  stepFire();
+  const target = Math.floor(W * H / 40 * st.snow);
+  while (snow.length < target) snow.push(flake()); snow.length = target;
+  for (const f of snow) {
+    f[1] += f[2] * st.speed;
+    f[0] += (st.wind * 0.25 + Math.sin(t + f[1] / 4) * 0.2) * st.speed;
+    if (f[1] >= H - 1 || f[0] < -2 || f[0] > W + 2) { const nf = flake(); if (st.wind > 0 && Math.random() < 0.3) nf[0] = rnd(-10, 0); f.splice(0, 4, ...nf); }
+  }
+  for (const f of flies) { f[0] = (f[0] + rnd(-0.6, 0.6) + W) % W; f[1] = Math.min(H - 2, Math.max(gy - 10, f[1] + rnd(-0.3, 0.3))); }
+}
+
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (k === ' ') paused = !paused;
+  else if (k === '+' || k === '=') st.speed = Math.min(4, st.speed + 0.25);
+  else if (k === '-') st.speed = Math.max(0.25, st.speed - 0.25);
+  else if (k === ']') st.wind = Math.min(5, st.wind + 0.4);
+  else if (k === '[') st.wind = Math.max(-5, st.wind - 0.4);
+  else if (k === 'S') st.snow = Math.min(3, st.snow + 0.2);
+  else if (k === 's') st.snow = Math.max(0, st.snow - 0.2);
+  else if (k === 'F') st.fire = Math.min(1.6, st.fire + 0.1);
+  else if (k === 'f') st.fire = Math.max(0.3, st.fire - 0.1);
+  else if (k === 'g') st.glow = !st.glow;
+  else if (k === 'm') st.moon = !st.moon;
+});
+cv.addEventListener('click', () => st.glow = !st.glow);
+addEventListener('resize', build);
+build();
+setInterval(() => { if (!paused) update(); draw(); }, 1000 / st.fps);
+</script>
+</body>
+</html>
