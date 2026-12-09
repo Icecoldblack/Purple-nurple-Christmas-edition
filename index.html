@@ -99,6 +99,15 @@ function drawAnimals() {
       ctx.fillStyle = '#000'; ctx.fillRect((x + lead) * CW, (a.y + i) * CH, len * CW, CH);
       put(x, a.y + i, r, a.k.col, true);
     });
+    // santa hat: red cone on the head, white pom-pom flopping back
+    const head = rows[0], hl = head.length - head.trimStart().length;
+    const cx = x + hl + Math.floor((head.trim().length - 1) / 2);
+    const px = cx - a.dir;
+    ctx.fillStyle = '#000';
+    ctx.fillRect((cx - 1) * CW, (a.y - 1) * CH, 3 * CW, CH);
+    ctx.fillRect(px * CW, (a.y - 2) * CH, CW, CH);
+    put(cx - 1, a.y - 1, '/#\\', '#e8202a', true);
+    put(px, a.y - 2, 'o', '#ffffff', true);
     if (a.state === 'drink') {
       const w = Math.max(...rows.map(r => r.length));
       const mx = a.dir > 0 ? x + w : x - 4;
