@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Winter Night, Purple Fire</title>
+<meta name="claude:search" content="An animated ASCII art winter night scene drawn with text characters: twinkling stars, a moon, hills and trees, falling snow, fireflies, a flickering purple campfire, and a green gremlin, a cat and a fox that wander over to sip hot cocoa by the fire. Keyboard keys change speed, wind, snow, fire strength, glow and moon; tapping toggles the glow. Like a terminal ASCII animation or demoscene fire effect.">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; }
@@ -17,11 +18,12 @@ const FIRE_CHARS = " .,:;*+oO0@#";
 const FIRE_COLORS = ['#000','#2a0033','#3d0052','#52007a','#6a0dad','#7b1fd1','#8f2bff','#a64dff','#b366ff','#c27cff','#d29bff','#e0b8ff','#f0d6ff','#fbefff','#ffffff'];
 const GLOW = ['#2e1a3d','#4a2466','#6b3a94','#9a6cc4'];
 const st = { speed: 1, wind: 1.2, snow: 1, fire: 1, glow: true, moon: true, fps: 25 };
-let W, H, CW, CH, gy, stars, hills, trees, fire, FW = 26, FH = 16, snow, flies, t = 0, paused = false;
+let animals = [], W, H, CW, CH, gy, stars, hills, trees, fire, FW = 26, FH = 16, snow, flies, t = 0, paused = false;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = s => s[Math.floor(Math.random() * s.length)];
 
 function build() {
+  spots[0] = spots[1] = null;
   const dpr = window.devicePixelRatio || 1;
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -39,7 +41,73 @@ function build() {
   trees = []; for (let x = 2; x < W - 2; x++) if (Math.random() < 0.18 && Math.abs(x - W / 2) > 14) trees.push(x);
   fire = Array.from({ length: FH }, () => new Array(FW).fill(0));
   snow = Array.from({ length: Math.floor(W * H / 40) }, () => flake(true));
+  animals = KINDS.map((k, i) => newAnimal(i));
   flies = Array.from({ length: 14 }, () => [rnd(0, W), rnd(gy - 8, H - 2), rnd(0, 6.28)]);
+}
+// ---------- animals ----------
+const KINDS = [
+  { name: 'gremlin', col: '#4cff4c', rows: ["<\\_____/>", " ( O.O ) ", ["  /' '\\  ", "  |' '|  "]] },
+  { name: 'cat',     col: '#ffb347', rows: [" /\\_/\\ ", "( o.o )~", ["  ^ ^   ", "   ^ ^  "]] },
+  { name: 'fox',     col: '#ff7a3d', rows: [" /\\ /\\ ", "( >.< )==", ["  / \\ \\ ", "  \\ / /  "]] },
+];
+const MIRROR = { '(': ')', ')': '(', '/': '\\', '\\': '/', '<': '>', '>': '<', '[': ']', ']': '[' };
+const flip = r => [...r].reverse().map(c => MIRROR[c] || c).join('');
+const spots = [null, null]; // two cozy seats by the fire
+function newAnimal(i) {
+  const k = KINDS[i % KINDS.length];
+  return { k, x: rnd(0, W - 10), y: Math.floor(rnd(gy - 2, H - 4)), dir: 1, state: 'wander',
+           tx: rnd(0, W - 10), ty: Math.floor(rnd(gy - 2, H - 4)), timer: rnd(2, 6), spot: -1, step: 0 };
+}
+function spotPos(i) { const cx = Math.floor(W / 2); return { x: i === 0 ? cx - FW / 2 - 11 : cx + FW / 2 + 2, y: H - 5 }; }
+function updateAnimals(dt) {
+  for (const a of animals) {
+    if (a.state === 'drink') {
+      a.timer -= dt; a.dir = a.spot === 0 ? 1 : -1;
+      if (a.timer <= 0) { spots[a.spot] = null; a.spot = -1; a.state = 'leave';
+        a.tx = Math.random() < 0.5 ? rnd(0, W * 0.25) : rnd(W * 0.65, W - 10); a.ty = Math.floor(rnd(gy - 2, H - 4)); }
+      continue;
+    }
+    if (a.state === 'wander') {
+      a.timer -= dt;
+      if (a.timer <= 0) {
+        const free = spots.findIndex(s => s === null);
+        if (free >= 0 && Math.random() < 0.6) { spots[free] = a; a.spot = free; a.state = 'tofire';
+          const p = spotPos(free); a.tx = p.x; a.ty = p.y; }
+        else { a.tx = rnd(0, W - 10); a.ty = Math.floor(rnd(gy - 2, H - 4)); a.timer = rnd(3, 8); }
+      }
+    }
+    const dx = a.tx - a.x, sp = 0.35 * st.speed;
+    if (Math.abs(dx) > sp) { a.x += Math.sign(dx) * sp; a.dir = Math.sign(dx); a.step += sp; }
+    else a.x = a.tx;
+    if (a.y !== a.ty && Math.random() < 0.15 * st.speed) a.y += Math.sign(a.ty - a.y);
+    if (a.x === a.tx && a.y === a.ty) {
+      if (a.state === 'tofire') { a.state = 'drink'; a.timer = 3; }
+      else if (a.state === 'leave') { a.state = 'wander'; a.timer = rnd(4, 9); }
+    }
+  }
+}
+function drawAnimals() {
+  const sorted = [...animals].sort((p, q) => p.y - q.y);
+  for (const a of sorted) {
+    const walking = a.state !== 'drink' && Math.abs(a.tx - a.x) > 0.01;
+    let rows = [a.k.rows[0], a.k.rows[1], a.k.rows[2][walking ? Math.floor(a.step / 1.5) % 2 : 0]];
+    if (a.state === 'drink') rows[1] = rows[1].replace(/[oO<>]\.[oO<>]/, '-.-'); // eyes closed while sipping
+    if (a.dir < 0) rows = rows.map(flip);
+    const x = Math.floor(a.x);
+    rows.forEach((r, i) => {
+      const lead = r.length - r.trimStart().length, len = r.trim().length;
+      ctx.fillStyle = '#000'; ctx.fillRect((x + lead) * CW, (a.y + i) * CH, len * CW, CH);
+      put(x, a.y + i, r, a.k.col, true);
+    });
+    if (a.state === 'drink') {
+      const w = Math.max(...rows.map(r => r.length));
+      const mx = a.dir > 0 ? x + w : x - 4;
+      put(mx, a.y + 1, a.dir > 0 ? 'c[_]' : '[_]D', '#c8a2ff', true);
+      const steam = ['~ ~', ' ~ ', '~  ', '  ~'][Math.floor(t * 4) % 4];
+      put(mx, a.y, steam, '#ddd');
+      if (a.timer < 1) put(mx - 1, a.y - 1, 'ahh', '#aaa');
+    }
+  }
 }
 const flake = any => [rnd(0, W), any ? rnd(0, H) : -1, rnd(0.15, 0.5), pick("..*o'")];
 function put(x, y, s, color, bold) {
@@ -86,6 +154,7 @@ function draw() {
     put(fx0 + x, fy0 + y, FIRE_CHARS[ci], FIRE_COLORS[col], col > 9); }
   put(cx - 9, H - 3, "\\\\\\==(####)==///", '#875f00', true);
   put(cx - 7, H - 2, "/__\\__/__\\_/", '#875f00');
+  drawAnimals();
   for (const f of snow) put(Math.floor(f[0]), Math.floor(f[1]), f[3], '#fff');
   for (const [x, y, ph] of flies) if (Math.sin(t * 3 + ph) > 0.2) put(Math.floor(x), Math.floor(y), '*', '#d7ff00', true);
   const bar = ` WINTER NIGHT | speed ${st.speed.toFixed(2)} | wind ${st.wind.toFixed(1)} | snow ${st.snow.toFixed(1)} | fire ${st.fire.toFixed(1)} | glow ${st.glow ? 'on' : 'off'} | moon ${st.moon ? 'on' : 'off'} | ${st.fps} fps `;
@@ -103,6 +172,7 @@ function update() {
     f[0] += (st.wind * 0.25 + Math.sin(t + f[1] / 4) * 0.2) * st.speed;
     if (f[1] >= H - 1 || f[0] < -2 || f[0] > W + 2) { const nf = flake(); if (st.wind > 0 && Math.random() < 0.3) nf[0] = rnd(-10, 0); f.splice(0, 4, ...nf); }
   }
+  updateAnimals(st.speed / st.fps);
   for (const f of flies) { f[0] = (f[0] + rnd(-0.6, 0.6) + W) % W; f[1] = Math.min(H - 2, Math.max(gy - 10, f[1] + rnd(-0.3, 0.3))); }
 }
 
@@ -119,6 +189,8 @@ addEventListener('keydown', e => {
   else if (k === 'f') st.fire = Math.max(0.3, st.fire - 0.1);
   else if (k === 'g') st.glow = !st.glow;
   else if (k === 'm') st.moon = !st.moon;
+  else if (k === 'a') animals.push(newAnimal(animals.length));
+  else if (k === 'A' && animals.length) { const a = animals.pop(); if (a.spot >= 0) spots[a.spot] = null; }
 });
 cv.addEventListener('click', () => st.glow = !st.glow);
 addEventListener('resize', build);
